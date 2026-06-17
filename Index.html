@@ -1,0 +1,627 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>BLE Зона · Mazda CL</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css"/>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&display=swap');
+:root{
+  --bg:#08101e;--surf:rgba(10,18,32,0.92);--surf2:#1a2640;--border:#1e3050;
+  --accent:#00cfff;--purple:#7c3aed;
+  --c0:#22c55e;--c1:#86efac;--c2:#f59e0b;--c3:#ef4444;
+  --text:#e2e8f0;--muted:#4a6080;
+  --mono:'JetBrains Mono',monospace;
+}
+*{box-sizing:border-box;margin:0;padding:0;}
+html,body{height:100%;background:var(--bg);overflow:hidden;font-family:var(--mono);}
+
+/* Full-screen map */
+#map{position:fixed;inset:0;z-index:0;}
+
+/* Dark tile filter */
+.leaflet-tile{filter:brightness(.55) saturate(.7) hue-rotate(180deg);}
+.leaflet-container{background:#08101e;}
+
+/* ── HEADER ── */
+#hdr{
+  position:fixed;top:0;left:0;right:0;z-index:1000;
+  background:var(--surf);backdrop-filter:blur(10px);
+  border-bottom:1px solid var(--border);
+  padding:8px 14px;display:flex;align-items:center;justify-content:space-between;
+}
+.logo{display:flex;align-items:center;gap:8px;}
+.logo-icon{
+  width:28px;height:28px;border-radius:7px;font-size:15px;
+  background:linear-gradient(135deg,var(--accent),var(--purple));
+  display:flex;align-items:center;justify-content:center;
+}
+.logo-txt{font-size:13px;font-weight:700;color:var(--text);}
+.logo-sub{font-size:9px;color:var(--muted);}
+.pill{
+  display:flex;align-items:center;gap:5px;padding:5px 10px;
+  border-radius:20px;font-size:11px;font-weight:600;border:1px solid;transition:all .3s;
+}
+.pill.off{color:var(--c3);border-color:var(--c3);background:rgba(239,68,68,.1);}
+.pill.scan{color:var(--c2);border-color:var(--c2);background:rgba(245,158,11,.1);}
+.pill.on{color:var(--c0);border-color:var(--c0);background:rgba(34,197,94,.1);}
+.dot{width:6px;height:6px;border-radius:50%;background:currentColor;}
+.dot.pulse{animation:blink 1.2s infinite;}
+@keyframes blink{0%,100%{opacity:1;transform:scale(1);}50%{opacity:.3;transform:scale(.5);}}
+
+/* ── RSSI BADGE (top-center) ── */
+#rssiBadge{
+  position:fixed;top:60px;left:50%;transform:translateX(-50%);z-index:1000;
+  background:var(--surf);backdrop-filter:blur(10px);
+  border:1px solid var(--border);border-radius:14px;
+  padding:8px 18px;display:flex;align-items:baseline;gap:7px;
+  pointer-events:none;white-space:nowrap;
+}
+#rssiNum{font-size:30px;font-weight:700;transition:color .4s;}
+#rssiUnit{font-size:12px;color:var(--muted);}
+#rssiQual{font-size:10px;font-weight:600;padding:2px 8px;border-radius:6px;}
+.qe{background:rgba(34,197,94,.18);color:var(--c0);}
+.qg{background:rgba(134,239,172,.12);color:var(--c1);}
+.qf{background:rgba(245,158,11,.15);color:var(--c2);}
+.qp{background:rgba(239,68,68,.15);color:var(--c3);}
+
+/* ── BOTTOM PANEL ── */
+#panel{
+  position:fixed;bottom:0;left:0;right:0;z-index:1000;
+  background:var(--surf);backdrop-filter:blur(12px);
+  border-top:1px solid var(--border);padding:10px 14px 14px;
+}
+.stats-row{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-bottom:8px;}
+.sc{background:rgba(26,38,64,.8);border:1px solid var(--border);border-radius:8px;padding:6px 8px;text-align:center;}
+.sn{font-size:8px;color:var(--muted);letter-spacing:.08em;text-transform:uppercase;}
+.sv{font-size:16px;font-weight:700;margin-top:2px;color:var(--text);}
+.btns{display:flex;gap:8px;}
+button{
+  flex:1;padding:11px 8px;border-radius:10px;border:none;
+  font-family:var(--mono);font-size:11px;font-weight:600;
+  cursor:pointer;transition:all .15s;letter-spacing:.03em;
+}
+.bp{background:linear-gradient(135deg,var(--accent),var(--purple));color:#fff;}
+.bp:disabled{opacity:.5;cursor:default;}
+.bp:active{opacity:.8;}
+.bs{background:rgba(26,38,64,.9);color:var(--muted);border:1px solid var(--border);}
+.bs:active{color:var(--text);}
+
+/* ── LEGEND ── */
+#legend{
+  position:fixed;right:10px;top:60px;z-index:1000;
+  background:var(--surf);backdrop-filter:blur(8px);
+  border:1px solid var(--border);border-radius:10px;padding:8px 10px;
+}
+.lgnd-bar{
+  width:12px;height:80px;border-radius:4px;margin:0 auto 4px;
+  background:linear-gradient(to bottom,#22c55e,#f59e0b,#ef4444);
+}
+.lgnd-lbl{font-size:8px;color:var(--muted);text-align:center;}
+
+/* ── LOG ── */
+#logBox{
+  position:fixed;left:10px;bottom:140px;z-index:1000;
+  width:calc(100% - 20px);max-width:340px;
+  background:var(--surf);backdrop-filter:blur(8px);
+  border:1px solid var(--border);border-radius:10px;
+  max-height:110px;overflow-y:auto;padding:6px 10px;display:none;
+}
+#logBox.show{display:block;}
+#logBox::-webkit-scrollbar{width:2px;}
+#logBox::-webkit-scrollbar-thumb{background:var(--border);}
+.le{display:flex;gap:6px;font-size:10px;color:var(--muted);line-height:1.6;}
+.lt{color:var(--accent);opacity:.5;flex-shrink:0;}
+.le.g .lm{color:var(--c0);}
+.le.w .lm{color:var(--c2);}
+.le.b .lm{color:var(--c3);}
+
+/* ── LOCATE BTN ── */
+#locBtn{
+  position:fixed;right:10px;z-index:1000;
+  width:36px;height:36px;border-radius:50%;
+  background:var(--surf);backdrop-filter:blur(8px);
+  border:1px solid var(--border);cursor:pointer;
+  display:flex;align-items:center;justify-content:center;font-size:16px;
+  transition:all .2s;
+}
+#locBtn:active{transform:scale(.9);}
+
+/* ── INSTR ── */
+#instr{
+  position:fixed;inset:0;z-index:2000;
+  background:rgba(8,16,30,.85);backdrop-filter:blur(6px);
+  display:flex;align-items:center;justify-content:center;
+}
+#instrBox{
+  max-width:300px;width:90%;background:rgba(15,26,46,.98);
+  border:1px solid var(--border);border-radius:16px;padding:22px;text-align:center;
+}
+#instrBox h3{font-size:14px;color:var(--accent);margin-bottom:10px;}
+#instrBox p{font-size:11px;color:var(--muted);line-height:1.65;margin-bottom:14px;}
+.step{display:flex;align-items:flex-start;gap:8px;text-align:left;margin-top:8px;}
+.stepn{
+  flex-shrink:0;width:18px;height:18px;border-radius:50%;
+  background:var(--purple);color:#fff;font-size:10px;font-weight:700;
+  display:flex;align-items:center;justify-content:center;
+}
+.stept{font-size:10px;color:var(--muted);line-height:1.5;}
+#instrClose{
+  margin-top:16px;width:100%;padding:10px;border-radius:10px;border:none;
+  background:linear-gradient(135deg,var(--accent),var(--purple));
+  color:#fff;font-family:var(--mono);font-size:12px;font-weight:700;cursor:pointer;
+}
+</style>
+</head>
+<body>
+
+<!-- MAP -->
+<div id="map"></div>
+
+<!-- HEADER -->
+<div id="hdr">
+  <div class="logo">
+    <div class="logo-icon">📡</div>
+    <div>
+      <div class="logo-txt">BLE ЗОНА</div>
+      <div class="logo-sub">MAZDA 3 BK · SATELLITE</div>
+    </div>
+  </div>
+  <div class="pill off" id="pill">
+    <div class="dot" id="pDot"></div>
+    <span id="pTxt">ОФЛАЙН</span>
+  </div>
+</div>
+
+<!-- RSSI BADGE -->
+<div id="rssiBadge">
+  <span id="rssiNum" style="color:var(--muted)">—</span>
+  <span id="rssiUnit">dBm</span>
+  <span id="rssiQual" class="qp" style="display:none"></span>
+</div>
+
+<!-- LEGEND -->
+<div id="legend">
+  <div class="lgnd-bar"></div>
+  <div class="lgnd-lbl">-40</div>
+  <div class="lgnd-lbl" style="margin-top:20px">-70</div>
+  <div class="lgnd-lbl" style="margin-top:20px">-100</div>
+</div>
+
+<!-- LOCATE BUTTON -->
+<div id="locBtn" onclick="locateMe()" title="Моє місце">📍</div>
+
+<!-- LOG -->
+<div id="logBox"></div>
+
+<!-- BOTTOM PANEL -->
+<div id="panel">
+  <div class="stats-row">
+    <div class="sc"><div class="sn">AVG</div><div class="sv" id="sAvg">—</div></div>
+    <div class="sc"><div class="sn">МАКС</div><div class="sv" id="sMax" style="color:var(--c0)">—</div></div>
+    <div class="sc"><div class="sn">МІН</div><div class="sv" id="sMin" style="color:var(--c3)">—</div></div>
+    <div class="sc"><div class="sn">ТОЧКИ</div><div class="sv" id="sPts">0</div></div>
+  </div>
+  <div class="btns">
+    <button class="bp" id="btnConn" onclick="toggleBLE()">▶ ПІДКЛЮЧИТИ</button>
+    <button class="bs" onclick="locateMe()">📍 GPS</button>
+    <button class="bs" onclick="toggleLog()">📋</button>
+    <button class="bs" onclick="resetMap()">↺</button>
+  </div>
+</div>
+
+<!-- INSTRUCTION -->
+<div id="instr">
+  <div id="instrBox">
+    <h3>📡 BLE Зона · Супутник</h3>
+    <p>Реальна карта з супутника + теплова зона Bluetooth навколо вашої Mazda 3 BK.</p>
+    <div class="step"><div class="stepn">1</div><div class="stept">Дозвольте доступ до GPS — застосунок визначить де стоїть машина</div></div>
+    <div class="step"><div class="stepn">2</div><div class="stept">Підключіть ESP32 через Bluetooth (Chrome на Android)</div></div>
+    <div class="step"><div class="stepn">3</div><div class="stept">Ходіть навколо машини — карта заповнюється кольорами сигналу</div></div>
+    <div class="step"><div class="stepn">4</div><div class="stept">Без ESP32 — автоматично запускається Demo режим</div></div>
+    <button id="instrClose" onclick="closeInstr()">РОЗПОЧАТИ →</button>
+  </div>
+</div>
+
+<script>
+// ═══════════════════════════════════════════
+// MAP INIT — OpenStreetMap satellite (Esri)
+// ═══════════════════════════════════════════
+const map = L.map('map', {
+  zoomControl: false,
+  attributionControl: false,
+  preferCanvas: true
+});
+
+// Satellite tiles via Esri (free, no key)
+L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+  maxZoom: 21,
+  attribution: 'Esri Satellite'
+}).addTo(map);
+
+// Attribution small
+L.control.attribution({position:'bottomleft', prefix:''})
+  .addAttribution('<span style="font-size:9px;color:#444">© Esri Satellite · OSM</span>')
+  .addTo(map);
+
+// Zoom control bottom-right
+L.control.zoom({position:'bottomright'}).addTo(map);
+
+// Locate button position
+document.getElementById('locBtn').style.bottom = '155px';
+
+// ═══════════════════════════════════════════
+// STATE
+// ═══════════════════════════════════════════
+let carLatLng   = null;   // where the car is parked
+let myLatLng    = null;   // current phone position
+let carMarker   = null;
+let phoneMarker = null;
+let heatCircles = [];     // L.circle objects for heat zones
+let connected   = false;
+let logOpen     = false;
+let demoTimer   = null;
+let demoAngle   = 0;
+
+// Stats
+let sumR=0, cntR=0, maxR=-999, minR=0, pts=0;
+
+// BLE UUIDs
+const SVC_UUID  = '12345678-1234-1234-1234-123456789abc';
+const RSSI_UUID = '12345678-1234-1234-1234-123456789001';
+let bleDevice=null, rssiChar=null;
+
+// Heat data: array of {latlng, rssi}
+const heatData = [];
+
+// ═══════════════════════════════════════════
+// CAR MARKER (SVG top-view)
+// ═══════════════════════════════════════════
+function makeCarIcon() {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="36" height="64" viewBox="0 0 36 64">
+    <!-- shadow -->
+    <ellipse cx="18" cy="58" rx="14" ry="4" fill="rgba(0,0,0,0.4)"/>
+    <!-- body -->
+    <rect x="4" y="8" width="28" height="48" rx="6" fill="#1e3a5f" stroke="#2a5080" stroke-width="1"/>
+    <!-- roof -->
+    <rect x="8" y="16" width="20" height="28" rx="4" fill="#0f2540"/>
+    <!-- windshield front -->
+    <rect x="9" y="17" width="18" height="10" rx="2" fill="rgba(0,207,255,0.25)" stroke="rgba(0,207,255,0.5)" stroke-width=".8"/>
+    <!-- windshield rear -->
+    <rect x="9" y="36" width="18" height="8" rx="2" fill="rgba(0,207,255,0.18)" stroke="rgba(0,207,255,0.35)" stroke-width=".8"/>
+    <!-- headlights -->
+    <rect x="4" y="9" width="7" height="3" rx="1.5" fill="rgba(255,240,100,0.85)"/>
+    <rect x="25" y="9" width="7" height="3" rx="1.5" fill="rgba(255,240,100,0.85)"/>
+    <!-- taillights -->
+    <rect x="4" y="52" width="7" height="3" rx="1.5" fill="rgba(239,68,68,0.85)"/>
+    <rect x="25" y="52" width="7" height="3" rx="1.5" fill="rgba(239,68,68,0.85)"/>
+    <!-- wheels -->
+    <rect x="0" y="14" width="5" height="12" rx="2" fill="#0a1525" stroke="#2a4060" stroke-width=".8"/>
+    <rect x="31" y="14" width="5" height="12" rx="2" fill="#0a1525" stroke="#2a4060" stroke-width=".8"/>
+    <rect x="0" y="38" width="5" height="12" rx="2" fill="#0a1525" stroke="#2a4060" stroke-width=".8"/>
+    <rect x="31" y="38" width="5" height="12" rx="2" fill="#0a1525" stroke="#2a4060" stroke-width=".8"/>
+    <!-- logo -->
+    <text x="18" y="14" text-anchor="middle" fill="rgba(0,207,255,0.8)" font-size="7" font-weight="bold" font-family="sans-serif">M</text>
+  </svg>`;
+  return L.divIcon({
+    html: svg,
+    iconSize: [36,64],
+    iconAnchor: [18,32],
+    className: ''
+  });
+}
+
+function makePhoneIcon() {
+  return L.divIcon({
+    html:`<div style="
+      width:26px;height:26px;border-radius:50%;
+      background:radial-gradient(circle,#00cfff,#7c3aed);
+      border:2px solid rgba(0,207,255,0.6);
+      display:flex;align-items:center;justify-content:center;
+      font-size:13px;box-shadow:0 0 12px rgba(0,207,255,0.5);
+    ">📱</div>`,
+    iconSize:[26,26], iconAnchor:[13,13], className:''
+  });
+}
+
+// ═══════════════════════════════════════════
+// GPS
+// ═══════════════════════════════════════════
+function locateMe() {
+  if (!navigator.geolocation) { addLog('GPS недоступний','b'); return; }
+  navigator.geolocation.getCurrentPosition(pos => {
+    const ll = L.latLng(pos.coords.latitude, pos.coords.longitude);
+    myLatLng = ll;
+
+    if (!carLatLng) {
+      // First time — set car position here
+      carLatLng = ll;
+      carMarker = L.marker(ll, {icon: makeCarIcon(), zIndexOffset:1000}).addTo(map);
+      carMarker.bindTooltip('🚗 Mazda 3 BK', {permanent:false, direction:'top'});
+      addLog(`Машина: ${ll.lat.toFixed(5)}, ${ll.lng.toFixed(5)}`, 'g');
+    }
+
+    map.setView(ll, 19);
+    addLog('GPS оновлено', '');
+  }, err => {
+    addLog(`GPS помилка: ${err.message}`, 'b');
+    // Fallback to demo location (Kyiv center)
+    const ll = L.latLng(50.4501, 30.5234);
+    myLatLng = ll; carLatLng = ll;
+    carMarker = L.marker(ll, {icon: makeCarIcon(), zIndexOffset:1000}).addTo(map);
+    map.setView(ll, 19);
+    addLog('GPS недоступний — використано тестову локацію', 'w');
+  });
+}
+
+// Watch position for real-time movement
+let watchId = null;
+function startWatch() {
+  if (!navigator.geolocation) return;
+  watchId = navigator.geolocation.watchPosition(pos => {
+    myLatLng = L.latLng(pos.coords.latitude, pos.coords.longitude);
+    if (phoneMarker) phoneMarker.setLatLng(myLatLng);
+    else phoneMarker = L.marker(myLatLng, {icon:makePhoneIcon(), zIndexOffset:999}).addTo(map);
+  }, null, {enableHighAccuracy:true, maximumAge:1000});
+}
+function stopWatch() {
+  if (watchId !== null) { navigator.geolocation.clearWatch(watchId); watchId=null; }
+  if (phoneMarker) { phoneMarker.remove(); phoneMarker=null; }
+}
+
+// ═══════════════════════════════════════════
+// HEAT MAP via Leaflet circles
+// ═══════════════════════════════════════════
+function rssiToColor(rssi) {
+  // -40=green, -70=yellow, -100=red
+  const t = Math.min(1, Math.max(0, (rssi + 100) / 60));
+  let r, g, b;
+  if (t < 0.5) {
+    const f = t / 0.5;
+    r=239; g=Math.round(68+f*(158-68)); b=68;
+  } else {
+    const f=(t-.5)/.5;
+    r=Math.round(239+f*(34-239)); g=Math.round(158+f*(197-158)); b=Math.round(68+f*26);
+  }
+  return `rgb(${r},${g},${b})`;
+}
+
+function addHeatPoint(latlng, rssi) {
+  if (!latlng || !carLatLng) return;
+
+  // Size of circle depends on zoom — use meters
+  const radius = 2.5; // meters per point
+  const col    = rssiToColor(rssi);
+  const alpha  = 0.45 + Math.min(0.3, (rssi+100)/200);
+
+  const circle = L.circle(latlng, {
+    radius,
+    color: 'none',
+    fillColor: col,
+    fillOpacity: alpha,
+    interactive: false
+  }).addTo(map);
+
+  heatCircles.push(circle);
+  heatData.push({latlng, rssi});
+
+  // Keep max 600 circles for perf
+  if (heatCircles.length > 600) {
+    heatCircles[0].remove();
+    heatCircles.shift();
+    heatData.shift();
+  }
+}
+
+// ═══════════════════════════════════════════
+// BLE ZONE RING — shows theoretical range
+// ═══════════════════════════════════════════
+let unlockRing = null, lockRing = null;
+function drawRangeRings() {
+  if (!carLatLng) return;
+  if (unlockRing) unlockRing.remove();
+  if (lockRing)   lockRing.remove();
+  // Approximate: -70 dBm ≈ 5m, -85 dBm ≈ 10m
+  unlockRing = L.circle(carLatLng, {
+    radius:5, color:'#22c55e', fillOpacity:0,
+    dashArray:'6,4', weight:1.5, interactive:false
+  }).addTo(map).bindTooltip('відкрити (-70 dBm)', {sticky:true, className:'tt'});
+  lockRing = L.circle(carLatLng, {
+    radius:10, color:'#ef4444', fillOpacity:0,
+    dashArray:'6,4', weight:1, interactive:false
+  }).addTo(map).bindTooltip('закрити (-85 dBm)', {sticky:true, className:'tt'});
+}
+
+// ═══════════════════════════════════════════
+// RSSI UI
+// ═══════════════════════════════════════════
+function updateRSSIBadge(rssi) {
+  const el=document.getElementById('rssiNum');
+  const qu=document.getElementById('rssiQual');
+  if (rssi===null){el.textContent='—';el.style.color='var(--muted)';qu.style.display='none';return;}
+  const col=rssi>=-60?'var(--c0)':rssi>=-70?'var(--c1)':rssi>=-80?'var(--c2)':'var(--c3)';
+  el.textContent=rssi; el.style.color=col; qu.style.display='';
+  if(rssi>=-60){qu.textContent='ВІДМІННО';qu.className='qe';}
+  else if(rssi>=-70){qu.textContent='ДОБРЕ';qu.className='qg';}
+  else if(rssi>=-80){qu.textContent='ЗАДОВ.';qu.className='qf';}
+  else{qu.textContent='СЛАБО';qu.className='qp';}
+}
+
+function updateStats(rssi) {
+  if(rssi!==null){
+    sumR+=rssi; cntR++; pts++;
+    if(rssi>maxR) maxR=rssi;
+    if(rssi<minR||minR===0) minR=rssi;
+  }
+  document.getElementById('sAvg').textContent=cntR?Math.round(sumR/cntR):'—';
+  document.getElementById('sMax').textContent=maxR>-999?maxR:'—';
+  document.getElementById('sMin').textContent=minR<0?minR:'—';
+  document.getElementById('sPts').textContent=pts;
+}
+
+function setPill(c,t,p){
+  document.getElementById('pill').className='pill '+c;
+  document.getElementById('pDot').className='dot'+(p?' pulse':'');
+  document.getElementById('pTxt').textContent=t;
+}
+
+function addLog(msg,c=''){
+  const b=document.getElementById('logBox');
+  const d=document.createElement('div'); d.className='le '+c;
+  const t=new Date().toLocaleTimeString('uk-UA',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
+  d.innerHTML=`<span class="lt">${t}</span><span class="lm">${msg}</span>`;
+  b.prepend(d); if(b.children.length>40)b.lastChild.remove();
+}
+
+// ═══════════════════════════════════════════
+// DEMO MODE
+// ═══════════════════════════════════════════
+function startDemo() {
+  if (!carLatLng) return;
+  demoAngle = 0;
+  addLog('Demo: симуляція ходіння навколо машини', 'w');
+
+  demoTimer = setInterval(() => {
+    demoAngle = (demoAngle + 4) % 360;
+    const rad   = demoAngle * Math.PI / 180;
+    // vary radius 3-8m
+    const dist  = 5 + Math.sin(demoAngle * Math.PI/90) * 2.5 + (Math.random()-.5);
+    const dlat  = (dist * Math.cos(rad)) / 111320;
+    const dlng  = (dist * Math.sin(rad)) / (111320 * Math.cos(carLatLng.lat * Math.PI/180));
+    const ll    = L.latLng(carLatLng.lat + dlat, carLatLng.lng + dlng);
+
+    // Simulate antenna pattern
+    const base  = -65 + Math.cos(rad)*8 + Math.cos(rad*2)*4;
+    const rssi  = Math.round(Math.max(-100, Math.min(-38, base - dist*2.5 + (Math.random()-.5)*6)));
+
+    if(phoneMarker) phoneMarker.setLatLng(ll);
+    else phoneMarker = L.marker(ll,{icon:makePhoneIcon(),zIndexOffset:999}).addTo(map);
+
+    addHeatPoint(ll, rssi);
+    updateRSSIBadge(rssi);
+    updateStats(rssi);
+
+    if(rssi>-70) addLog(`Замок ВІДКРИТИ (${rssi} dBm)`,'g');
+    else if(rssi<-85) addLog(`Замок ЗАКРИТИ (${rssi} dBm)`,'b');
+  }, 100);
+}
+function stopDemo(){clearInterval(demoTimer);demoTimer=null;}
+
+// ═══════════════════════════════════════════
+// WEB BLUETOOTH
+// ═══════════════════════════════════════════
+async function toggleBLE() {
+  if(connected){await disconnectBLE();return;}
+
+  if(!navigator.bluetooth){
+    addLog('Web Bluetooth недоступний — Demo режим','w');
+    startConnected(true); startDemo(); return;
+  }
+
+  try{
+    setPill('scan','ПОШУК...',true);
+    document.getElementById('btnConn').disabled=true;
+    document.getElementById('btnConn').textContent='⏳';
+    addLog('Пошук ESP32-CL...','w');
+
+    bleDevice=await navigator.bluetooth.requestDevice({
+      filters:[{name:'ESP32-CL'}],
+      optionalServices:[SVC_UUID]
+    });
+    addLog(`Знайдено: ${bleDevice.name}`,'g');
+    bleDevice.addEventListener('gattserverdisconnected',onBLEDisc);
+
+    const srv=await bleDevice.gatt.connect();
+    const svc=await srv.getPrimaryService(SVC_UUID);
+    rssiChar=await svc.getCharacteristic(RSSI_UUID);
+    await rssiChar.startNotifications();
+    rssiChar.addEventListener('characteristicvaluechanged',onBLEData);
+
+    startConnected(false);
+    addLog('Підключено! Ходіть навколо машини.','g');
+
+  }catch(e){
+    document.getElementById('btnConn').disabled=false;
+    document.getElementById('btnConn').textContent='▶ ПІДКЛЮЧИТИ';
+    setPill('off','ОФЛАЙН',false);
+    if(e.name==='NotFoundError') addLog('ESP32 не знайдено','b');
+    else addLog(`Помилка: ${e.message}`,'b');
+  }
+}
+
+function startConnected(demo){
+  connected=true;
+  setPill('on', demo?'DEMO':'ПІДКЛЮЧЕНО', false);
+  document.getElementById('btnConn').disabled=false;
+  document.getElementById('btnConn').textContent='■ ВИМКНУТИ';
+  startWatch();
+  drawRangeRings();
+}
+
+function onBLEData(e){
+  const dv=e.target.value;
+  const rssi=dv.getInt8(0);
+  if(rssi===0||rssi<-110) return;
+
+  const ll=myLatLng||carLatLng;
+  if(!ll) return;
+  addHeatPoint(ll, rssi);
+  updateRSSIBadge(rssi);
+  updateStats(rssi);
+
+  if(rssi>-70) addLog(`Замок ВІДКРИТИ (${rssi} dBm)`,'g');
+  else if(rssi<-85) addLog(`Замок ЗАКРИТИ (${rssi} dBm)`,'b');
+}
+
+function onBLEDisc(){
+  connected=false; stopWatch(); stopDemo();
+  setPill('off','ОФЛАЙН',false);
+  document.getElementById('btnConn').textContent='▶ ПІДКЛЮЧИТИ';
+  updateRSSIBadge(null);
+  addLog('ESP32 відключено','b');
+}
+
+async function disconnectBLE(){
+  stopDemo(); stopWatch();
+  if(rssiChar){try{await rssiChar.stopNotifications();}catch(e){}}
+  if(bleDevice?.gatt?.connected) bleDevice.gatt.disconnect();
+  bleDevice=null; rssiChar=null;
+  onBLEDisc();
+}
+
+// ═══════════════════════════════════════════
+// CONTROLS
+// ═══════════════════════════════════════════
+function toggleLog(){
+  logOpen=!logOpen;
+  document.getElementById('logBox').classList.toggle('show',logOpen);
+}
+
+function resetMap(){
+  heatCircles.forEach(c=>c.remove()); heatCircles.length=0; heatData.length=0;
+  if(unlockRing){unlockRing.remove();unlockRing=null;}
+  if(lockRing){lockRing.remove();lockRing=null;}
+  sumR=0;cntR=0;maxR=-999;minR=0;pts=0;
+  updateStats(null); updateRSSIBadge(null);
+  addLog('Карту скинуто','');
+}
+
+function closeInstr(){
+  const el=document.getElementById('instr');
+  el.style.opacity=0; el.style.transition='opacity .4s';
+  setTimeout(()=>el.remove(),400);
+  // Try GPS on start
+  locateMe();
+}
+
+// ═══════════════════════════════════════════
+// INIT
+// ═══════════════════════════════════════════
+// Default view until GPS kicks in
+map.setView([50.4501, 30.5234], 17);
+addLog('Натисніть РОЗПОЧАТИ → дозвольте GPS','');
+</script>
+</body>
+</html>
