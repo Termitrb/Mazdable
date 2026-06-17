@@ -21,8 +21,8 @@ html,body{height:100%;background:var(--bg);overflow:hidden;font-family:var(--mon
 /* Full-screen map */
 #map{position:fixed;inset:0;z-index:0;}
 
-/* Dark tile filter */
-.leaflet-tile{filter:brightness(.55) saturate(.7) hue-rotate(180deg);}
+/* Slight dark overlay for UI contrast */
+.leaflet-tile{filter:brightness(.85) saturate(.9);}
 .leaflet-container{background:#08101e;}
 
 /* ── HEADER ── */
@@ -235,15 +235,16 @@ const map = L.map('map', {
   preferCanvas: true
 });
 
-// Satellite tiles via Esri (free, no key)
-L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
-  maxZoom: 21,
-  attribution: 'Esri Satellite'
+// Google Satellite — максимальний зум, найкраща деталізація
+L.tileLayer('https://mt1.google.com/vt/lyrs=s&x={x}&y={y}&z={z}', {
+  maxZoom: 22,
+  maxNativeZoom: 21,
+  attribution: 'Google Satellite'
 }).addTo(map);
 
 // Attribution small
 L.control.attribution({position:'bottomleft', prefix:''})
-  .addAttribution('<span style="font-size:9px;color:#444">© Esri Satellite · OSM</span>')
+  .addAttribution('<span style="font-size:9px;color:#444">© Google Satellite</span>')
   .addTo(map);
 
 // Zoom control bottom-right
